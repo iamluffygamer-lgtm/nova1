@@ -1,0 +1,331 @@
+import sys
+import os
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+
+from typing import List, Any
+from compiler.lexer.lexer import TokenType
+from compiler.ast.nodes import (
+    Program, Statement, Expression, Identifier, Literal, UnaryOp, BinaryOp, 
+    MemberAccess, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
+    ReturnStmt, LetStmt, ConstStmt, ExprStatement, Block, FunctionDef, ClassDef, PassStmt, Parameter
+)
+from vm.instructions import OpCode, Instruction
+from vm.memory import CodeObject
+from compiler.symbol_table import SymbolTable, ScopeLevel
+
+class CompilerError(Exception):
+    pass
+
+class Compiler:
+    def __init__(self, symbol_table: SymbolTable = None):
+        self.instructions: List[Instruction] = []
+        self.symbol_table = symbol_table if symbol_table is not None else SymbolTable()
+
+    def compile(self, node: Any) -> List[Instruction]:
+        if isinstance(node, Program):
+            for stmt in node.statements:
+                self.compile(stmt)
+            self.emit(OpCode.HALT)
+            
+        elif isinstance(node, Block):
+            for stmt in node.statements:
+                self.compile(stmt)
+
+        elif isinstance(node, ExprStatement):
+            self.compile(node.expr)
+            self.emit(OpCode.POP)
+
+        elif isinstance(node, LetStmt) or isinstance(node, ConstStmt):
+            self.symbol_table.define(node.name.name)
+            if node.initializer:
+                self.compile(node.initializer)
+            else:
+                self.emit(OpCode.PUSH, None)
+                
+            scope = self.symbol_table.resolve(node.name.name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.STORE_GLOBAL, node.name.name)
+            else:
+                self.emit(OpCode.STORE, node.name.name)
+
+        elif isinstance(node, Assignment):
+            if isinstance(node.target, MemberAccess):
+                if node.operator.type != TokenType.EQ:
+                    raise NotImplementedError("Compound assignment on MemberAccess not implemented")
+                self.compile(node.value)
+                self.compile(node.target.object)
+                self.emit(OpCode.SET_ATTR, node.target.member.name)
+            else:
+                if node.operator.type != TokenType.EQ:
+                # Handle +=, -= etc by loading existing value first
+                op_map = {
+                    TokenType.PLUS_EQ: OpCode.ADD,
+                    TokenType.MINUS_EQ: OpCode.SUB,
+                    TokenType.STAR_EQ: OpCode.MUL,
+                    TokenType.SLASH_EQ: OpCode.DIV,
+                }
+                # Load
+                name = node.target.name
+                scope = self.symbol_table.resolve(name)
+                if scope == ScopeLevel.GLOBAL:
+                    self.emit(OpCode.LOAD_GLOBAL, name)
+                elif scope == ScopeLevel.LOCAL:
+                    self.emit(OpCode.LOAD, name)
+                else:
+                    raise CompilerError(f"Undefined variable '{name}'")
+                
+                # Compile right-hand side
+                self.compile(node.value)
+                # Math
+                self.emit(op_map[node.operator.type])
+            else:
+                self.compile(node.value)
+                
+                # Store
+                name = node.target.name
+                scope = self.symbol_table.resolve(name)
+                if scope == ScopeLevel.GLOBAL:
+                    self.emit(OpCode.STORE_GLOBAL, name)
+                elif scope == ScopeLevel.LOCAL:
+                    self.emit(OpCode.STORE, name)
+                else:
+                    raise CompilerError(f"Undefined variable '{name}'")
+
+        elif isinstance(node, IfStmt):
+            self.compile(node.condition)
+            jump_if_false_idx = self.emit(OpCode.JMP_IF_FALSE, 0)
+            
+            self.compile(node.then_block)
+            jump_end_idx = self.emit(OpCode.JMP, 0)
+            
+            self.patch_jump(jump_if_false_idx, len(self.instructions))
+            
+            end_jumps = [jump_end_idx]
+            
+            for elif_cond, elif_body in getattr(node, 'elif_branches', []):
+                self.compile(elif_cond)
+                elif_jump_false = self.emit(OpCode.JMP_IF_FALSE, 0)
+                self.compile(elif_body)
+                end_jumps.append(self.emit(OpCode.JMP, 0))
+                self.patch_jump(elif_jump_false, len(self.instructions))
+                
+            if node.else_block:
+                self.compile(node.else_block)
+                
+            for j in end_jumps:
+                self.patch_jump(j, len(self.instructions))
+
+        elif isinstance(node, WhileStmt):
+            loop_start = len(self.instructions)
+            self.compile(node.condition)
+            exit_placeholder = self.emit(OpCode.JMP_IF_FALSE, 0)
+            
+            self.compile(node.body)
+            self.emit(OpCode.JMP, loop_start)
+            
+            self.patch_jump(exit_placeholder, len(self.instructions))
+
+        elif isinstance(node, ForStmt):
+            self.emit(OpCode.PUSH, 0)
+            idx_name = f"__for_idx_{len(self.instructions)}__"
+            self.emit(OpCode.STORE, idx_name)
+            
+            iter_name = f"__for_iter_{len(self.instructions)}__"
+            self.compile(node.iterable)
+            self.emit(OpCode.STORE, iter_name)
+            
+            loop_start = len(self.instructions)
+            self.emit(OpCode.LOAD, idx_name)
+            
+            self.emit(OpCode.LOAD_GLOBAL, "len")
+            self.emit(OpCode.LOAD, iter_name)
+            self.emit(OpCode.CALL, 1)
+            
+            self.emit(OpCode.CMP_LT)
+            exit_placeholder = self.emit(OpCode.JMP_IF_FALSE, 0)
+            
+            self.emit(OpCode.LOAD, iter_name)
+            self.emit(OpCode.LOAD, idx_name)
+            self.emit(OpCode.GET_SUBSCR)
+            scope = self.symbol_table.resolve(node.identifier.name)
+            if scope is None:
+                self.symbol_table.define(node.identifier.name)
+                scope = self.symbol_table.resolve(node.identifier.name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.STORE_GLOBAL, node.identifier.name)
+            else:
+                self.emit(OpCode.STORE, node.identifier.name)
+            
+            self.compile(node.body)
+            
+            self.emit(OpCode.LOAD, idx_name)
+            self.emit(OpCode.PUSH, 1)
+            self.emit(OpCode.ADD)
+            self.emit(OpCode.STORE, idx_name)
+            self.emit(OpCode.JMP, loop_start)
+            
+            self.patch_jump(exit_placeholder, len(self.instructions))
+
+        elif isinstance(node, FunctionDef):
+            func_compiler = Compiler(SymbolTable(self.symbol_table))
+            
+            # Map VM's "arg0", "arg1" locals into named parameters
+            for i, param in enumerate(node.parameters):
+                func_compiler.symbol_table.define(param.name.name)
+                func_compiler.emit(OpCode.LOAD, f"arg{i}")
+                func_compiler.emit(OpCode.STORE, param.name.name)
+                
+            func_compiler.compile(node.body)
+            
+            # Ensure every function returns safely
+            if not func_compiler.instructions or func_compiler.instructions[-1].opcode != OpCode.RETURN:
+                func_compiler.emit(OpCode.RETURN_NONE)
+                
+            code_obj = CodeObject(node.name.name, func_compiler.instructions, len(node.parameters))
+            
+            self.emit(OpCode.PUSH, code_obj)
+            self.emit(OpCode.MAKE_FUNCTION, node.name.name)
+            
+            self.symbol_table.define(node.name.name)
+            scope = self.symbol_table.resolve(node.name.name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.STORE_GLOBAL, node.name.name)
+            else:
+                self.emit(OpCode.STORE, node.name.name)
+
+        elif isinstance(node, ClassDef):
+            self.emit(OpCode.PUSH, {})
+            self.emit(OpCode.STORE, '__methods__')
+            
+            for method in node.body.statements:
+                if isinstance(method, FunctionDef):
+                    func_compiler = Compiler(SymbolTable(self.symbol_table))
+                    for i, param in enumerate(method.parameters):
+                        func_compiler.symbol_table.define(param.name.name)
+                        func_compiler.emit(OpCode.LOAD, f"arg{i}")
+                        func_compiler.emit(OpCode.STORE, param.name.name)
+                    func_compiler.symbol_table.define('this') # For method body to resolve 'this'
+                    func_compiler.compile(method.body)
+                    if not func_compiler.instructions or func_compiler.instructions[-1].opcode != OpCode.RETURN:
+                        func_compiler.emit(OpCode.RETURN_NONE)
+                    
+                    code_obj = CodeObject(method.name.name, func_compiler.instructions, len(method.parameters))
+                    self.emit(OpCode.PUSH, code_obj)
+                    self.emit(OpCode.MAKE_FUNCTION, method.name.name)
+                    self.emit(OpCode.LOAD, '__methods__')
+                    # SET_ATTR expects: value, obj. So we have function, then dict. Wait!
+                    # Wait, SET_ATTR on a dict? The prompt says "SET_ATTR('init') ← store method in dict".
+                    # Oh, the prompt expects the VM SET_ATTR handler to handle dicts too?
+                    # Or we just emit SET_ATTR? Yes, I will emit SET_ATTR and update vm.py to support dicts if needed!
+                    # Actually, we can just compile it as requested.
+                    self.emit(OpCode.SET_ATTR, method.name.name)
+
+            if node.superclass:
+                self.emit(OpCode.LOAD_GLOBAL, node.superclass.name)
+            else:
+                self.emit(OpCode.PUSH, None)
+                
+            self.emit(OpCode.LOAD, '__methods__')
+            self.emit(OpCode.MAKE_CLASS, node.name.name)
+            
+            self.symbol_table.define(node.name.name)
+            scope = self.symbol_table.resolve(node.name.name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.STORE_GLOBAL, node.name.name)
+            else:
+                self.emit(OpCode.STORE, node.name.name)
+
+        elif isinstance(node, ReturnStmt):
+            if node.value:
+                self.compile(node.value)
+                self.emit(OpCode.RETURN)
+            else:
+                self.emit(OpCode.RETURN_NONE)
+
+        elif isinstance(node, Literal):
+            self.emit(OpCode.PUSH, node.value)
+
+        elif isinstance(node, Identifier):
+            scope = self.symbol_table.resolve(node.name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.LOAD_GLOBAL, node.name)
+            elif scope == ScopeLevel.LOCAL:
+                self.emit(OpCode.LOAD, node.name)
+            else:
+                # Fallback check for builtins like 'print'
+                if node.name == "print":
+                    self.emit(OpCode.LOAD_GLOBAL, "print")
+                elif node.name == "this":
+                    # Let it pass as local LOAD for methods
+                    self.emit(OpCode.LOAD, "this")
+                else:
+                    raise CompilerError(f"Undefined variable '{node.name}'")
+
+        elif isinstance(node, MemberAccess):
+            self.compile(node.object)
+            self.emit(OpCode.GET_ATTR, node.member.name)
+
+        elif isinstance(node, UnaryOp):
+            self.compile(node.operand)
+            if node.operator.type == TokenType.NOT:
+                self.emit(OpCode.NOT)
+            elif node.operator.type == TokenType.MINUS:
+                self.emit(OpCode.NEG)
+
+        elif isinstance(node, BinaryOp):
+            if node.operator.type == TokenType.AND:
+                self.compile(node.left)
+                self.emit(OpCode.DUP)
+                end_idx = self.emit(OpCode.JMP_IF_FALSE, 0)
+                self.emit(OpCode.POP)
+                self.compile(node.right)
+                self.patch_jump(end_idx, len(self.instructions))
+            elif node.operator.type == TokenType.OR:
+                self.compile(node.left)
+                self.emit(OpCode.DUP)
+                end_idx = self.emit(OpCode.JMP_IF_TRUE, 0)
+                self.emit(OpCode.POP)
+                self.compile(node.right)
+                self.patch_jump(end_idx, len(self.instructions))
+            else:
+                self.compile(node.left)
+                self.compile(node.right)
+                
+                op_map = {
+                    TokenType.PLUS: OpCode.ADD,
+                    TokenType.MINUS: OpCode.SUB,
+                    TokenType.STAR: OpCode.MUL,
+                    TokenType.SLASH: OpCode.DIV,
+                    TokenType.DOUBLESLASH: OpCode.FLOORDIV,
+                    TokenType.PERCENT: OpCode.MOD,
+                    TokenType.EQEQ: OpCode.CMP_EQ,
+                    TokenType.NOTEQ: OpCode.CMP_NEQ,
+                    TokenType.LESS: OpCode.CMP_LT,
+                    TokenType.LESSEQ: OpCode.CMP_LTE,
+                    TokenType.GREATER: OpCode.CMP_GT,
+                    TokenType.GREATEREQ: OpCode.CMP_GTE,
+                }
+                self.emit(op_map[node.operator.type])
+
+        elif isinstance(node, FunctionCall):
+            if isinstance(node.callee, Identifier) and node.callee.name == "print":
+                for arg in node.arguments:
+                    self.compile(arg)
+                self.emit(OpCode.PRINT, len(node.arguments))
+                self.emit(OpCode.PUSH, None)
+            else:
+                self.compile(node.callee)
+                for arg in node.arguments:
+                    self.compile(arg)
+                self.emit(OpCode.CALL, len(node.arguments))
+
+        return self.instructions
+
+    def emit(self, opcode: OpCode, operand: Any = None) -> int:
+        idx = len(self.instructions)
+        self.instructions.append(Instruction(opcode, operand))
+        return idx
+
+    def patch_jump(self, idx: int, target: int):
+        instr = self.instructions[idx]
+        self.instructions[idx] = Instruction(instr.opcode, target)

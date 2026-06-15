@@ -1,0 +1,106 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Nova",
+  "scopeName": "source.nova",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#numbers"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.nova",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.nova",
+          "match": "\\b(if|elif|else|for|while|break|continue|in|try|catch|finally|throw|return|async|await)\\b"
+        },
+        {
+          "name": "storage.type.nova",
+          "match": "\\b(def|class|interface|let|const)\\b"
+        },
+        {
+          "name": "keyword.other.nova",
+          "match": "\\b(pass|extends|implements|import|from|as|init)\\b"
+        },
+        {
+          "name": "variable.language.nova",
+          "match": "\\b(this|super)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.nova",
+          "match": "\\b(and|or|not|is)\\b"
+        },
+        {
+          "name": "support.type.nova",
+          "match": "\\b(void|int|float|bool|str|list|dict)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.nova",
+          "match": "\\b(True|False|None)\\b"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.nova",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.nova",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.nova",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.nova",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.nova",
+          "match": "\\b\\d+(_\\d+)*\\.\\d+(_\\d+)*([eE][+-]?\\d+(_\\d+)*)?\\b"
+        },
+        {
+          "name": "constant.numeric.integer.nova",
+          "match": "\\b\\d+(_\\d+)*\\b"
+        }
+      ]
+    }
+  }
+}

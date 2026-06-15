@@ -1,0 +1,6 @@
+let name = "Smit"
+
+def greet(name):
+    print("Hot " + name)
+
+greet(name)

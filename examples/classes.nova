@@ -1,0 +1,13 @@
+class Animal:
+    def init(name):
+        this.name = name
+    def describe():
+        print("I am " + this.name)
+
+class Dog extends Animal:
+    def bark():
+        print(this.name + " says woof")
+
+let d = Dog("Rex")
+d.describe()
+d.bark()

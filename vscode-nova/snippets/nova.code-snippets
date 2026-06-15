@@ -1,0 +1,83 @@
+{
+  "If Statement": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition}:",
+      "\t$0"
+    ],
+    "description": "If statement"
+  },
+  "For Loop": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:iterable}:",
+      "\t$0"
+    ],
+    "description": "For loop"
+  },
+  "While Loop": {
+    "prefix": "while",
+    "body": [
+      "while ${1:condition}:",
+      "\t$0"
+    ],
+    "description": "While loop"
+  },
+  "Function Definition": {
+    "prefix": "def",
+    "body": [
+      "def ${1:name}(${2:params}) -> ${3:return_type}:",
+      "\t$0"
+    ],
+    "description": "Define a function"
+  },
+  "Async Function": {
+    "prefix": "async",
+    "body": [
+      "async def ${1:name}(${2:params}) -> ${3:return_type}:",
+      "\t$0"
+    ],
+    "description": "Define an async function"
+  },
+  "Class Definition": {
+    "prefix": "class",
+    "body": [
+      "class ${1:ClassName}:",
+      "\tdef init(this, ${2:params}):",
+      "\t\t$0"
+    ],
+    "description": "Define a class"
+  },
+  "Interface Definition": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:InterfaceName}:",
+      "\t$0"
+    ],
+    "description": "Define an interface"
+  },
+  "Try Catch Block": {
+    "prefix": "try",
+    "body": [
+      "try:",
+      "\t$1",
+      "catch ${2:Exception} as ${3:e}:",
+      "\t$0"
+    ],
+    "description": "Try Catch block"
+  },
+  "Variable Declaration (Let)": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name}: ${2:type} = ${3:value}"
+    ],
+    "description": "Declare a mutable variable"
+  },
+  "Variable Declaration (Const)": {
+    "prefix": "const",
+    "body": [
+      "const ${1:name}: ${2:type} = ${3:value}"
+    ],
+    "description": "Declare a constant"
+  }
+}
