@@ -24,6 +24,8 @@ class Parser:
     def _register_parsers(self):
         # Prefix
         self.prefix_parse_fns[TokenType.IDENTIFIER] = self.parse_identifier
+        self.prefix_parse_fns[TokenType.THIS] = self.parse_identifier
+        self.prefix_parse_fns[TokenType.SUPER] = self.parse_identifier
         self.prefix_parse_fns[TokenType.INTEGER] = self.parse_literal
         self.prefix_parse_fns[TokenType.FLOAT] = self.parse_literal
         self.prefix_parse_fns[TokenType.STRING] = self.parse_literal
@@ -242,7 +244,10 @@ class Parser:
     def parse_function_def(self) -> FunctionDef:
         self.advance() # consume 'def'
         name_tok = self.current_token()
-        self.expect_current(TokenType.IDENTIFIER)
+        if name_tok.type == TokenType.INIT:
+            self.advance()
+        else:
+            self.expect_current(TokenType.IDENTIFIER)
         name = Identifier(name_tok.value, name_tok)
         
         self.expect_current(TokenType.LPAREN)
@@ -278,8 +283,16 @@ class Parser:
         name_tok = self.current_token()
         self.expect_current(TokenType.IDENTIFIER)
         name = Identifier(name_tok.value, name_tok)
+        
+        superclass = None
+        if self.current_token().type == TokenType.EXTENDS:
+            self.advance()
+            super_tok = self.current_token()
+            self.expect_current(TokenType.IDENTIFIER)
+            superclass = Identifier(super_tok.value, super_tok)
+            
         body = self.parse_block()
-        return ClassDef(name, None, [], body)
+        return ClassDef(name, superclass, [], body)
 
     # ── Expressions (Pratt Parser) ──────────────────────────────────────────
 

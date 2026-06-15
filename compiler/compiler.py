@@ -52,35 +52,35 @@ class Compiler:
             if isinstance(node.target, MemberAccess):
                 if node.operator.type != TokenType.EQ:
                     raise NotImplementedError("Compound assignment on MemberAccess not implemented")
-                self.compile(node.value)
                 self.compile(node.target.object)
+                self.compile(node.value)
                 self.emit(OpCode.SET_ATTR, node.target.member.name)
             else:
                 if node.operator.type != TokenType.EQ:
-                # Handle +=, -= etc by loading existing value first
-                op_map = {
-                    TokenType.PLUS_EQ: OpCode.ADD,
-                    TokenType.MINUS_EQ: OpCode.SUB,
-                    TokenType.STAR_EQ: OpCode.MUL,
-                    TokenType.SLASH_EQ: OpCode.DIV,
-                }
-                # Load
-                name = node.target.name
-                scope = self.symbol_table.resolve(name)
-                if scope == ScopeLevel.GLOBAL:
-                    self.emit(OpCode.LOAD_GLOBAL, name)
-                elif scope == ScopeLevel.LOCAL:
-                    self.emit(OpCode.LOAD, name)
+                    # Handle +=, -= etc by loading existing value first
+                    op_map = {
+                        TokenType.PLUS_EQ: OpCode.ADD,
+                        TokenType.MINUS_EQ: OpCode.SUB,
+                        TokenType.STAR_EQ: OpCode.MUL,
+                        TokenType.SLASH_EQ: OpCode.DIV,
+                    }
+                    # Load
+                    name = node.target.name
+                    scope = self.symbol_table.resolve(name)
+                    if scope == ScopeLevel.GLOBAL:
+                        self.emit(OpCode.LOAD_GLOBAL, name)
+                    elif scope == ScopeLevel.LOCAL:
+                        self.emit(OpCode.LOAD, name)
+                    else:
+                        raise CompilerError(f"Undefined variable '{name}'")
+                    
+                    # Compile right-hand side
+                    self.compile(node.value)
+                    # Math
+                    self.emit(op_map[node.operator.type])
                 else:
-                    raise CompilerError(f"Undefined variable '{name}'")
-                
-                # Compile right-hand side
-                self.compile(node.value)
-                # Math
-                self.emit(op_map[node.operator.type])
-            else:
-                self.compile(node.value)
-                
+                    self.compile(node.value)
+                    
                 # Store
                 name = node.target.name
                 scope = self.symbol_table.resolve(name)
@@ -210,14 +210,10 @@ class Compiler:
                         func_compiler.emit(OpCode.RETURN_NONE)
                     
                     code_obj = CodeObject(method.name.name, func_compiler.instructions, len(method.parameters))
+                    self.emit(OpCode.LOAD, '__methods__')
                     self.emit(OpCode.PUSH, code_obj)
                     self.emit(OpCode.MAKE_FUNCTION, method.name.name)
-                    self.emit(OpCode.LOAD, '__methods__')
-                    # SET_ATTR expects: value, obj. So we have function, then dict. Wait!
-                    # Wait, SET_ATTR on a dict? The prompt says "SET_ATTR('init') ← store method in dict".
-                    # Oh, the prompt expects the VM SET_ATTR handler to handle dicts too?
-                    # Or we just emit SET_ATTR? Yes, I will emit SET_ATTR and update vm.py to support dicts if needed!
-                    # Actually, we can just compile it as requested.
+                    # SET_ATTR expects: obj, value. So dict then function.
                     self.emit(OpCode.SET_ATTR, method.name.name)
 
             if node.superclass:

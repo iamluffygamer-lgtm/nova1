@@ -177,6 +177,8 @@ class ValueStack:
             raise NovaStackUnderflow(
                 f"Stack underflow: tried to pop {n} values from stack of size {len(self._data)}"
             )
+        if n == 0:
+            return []
         values = self._data[-n:]
         del self._data[-n:]
         return values   # [first_pushed, …, last_pushed]

@@ -1,0 +1,15 @@
+class Counter:
+    def init():
+        this.count = 0
+
+    def increment():
+        this.count = this.count + 1
+
+    def value():
+        print(this.count)
+
+let c = Counter()
+
+c.increment()
+c.increment()
+c.value()

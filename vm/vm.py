@@ -180,8 +180,18 @@ class VirtualMachine:
             elif isinstance(func, NovaClass):
                 instance = NovaInstance(klass=func, attributes={})
                 stack.push(instance)
-                if 'init' in func.methods:
-                    init_code = func.methods['init']
+                
+                init_code = None
+                current = func
+                while current:
+                    if 'init' in current.methods:
+                        init_code = current.methods['init']
+                        break
+                    current = current.superclass
+
+                if init_code:
+                    if isinstance(init_code, NovaFunction):
+                        init_code = init_code.code
                     new_frame = Frame(init_code)
                     new_frame.locals['this'] = instance
                     for i, arg in enumerate(args):
@@ -190,7 +200,10 @@ class VirtualMachine:
                     new_frame.is_init = True
                     self.call_stack.append(new_frame)
             elif isinstance(func, NovaBoundMethod):
-                new_frame = Frame(func.code)
+                code = func.code
+                if isinstance(code, NovaFunction):
+                    code = code.code
+                new_frame = Frame(code)
                 new_frame.locals['this'] = func.instance
                 for i, arg in enumerate(args):
                     new_frame.locals[f"arg{i}"] = arg
