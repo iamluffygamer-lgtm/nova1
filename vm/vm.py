@@ -1,5 +1,6 @@
 from .instructions import OpCode, Instruction
-from .memory import Frame, ValueStack, Heap, CodeObject, NovaFunction, NovaRuntimeError, NovaClass, NovaInstance, NovaBoundMethod, NovaAttributeError
+from .memory import Frame, ValueStack, Heap, CodeObject, NovaFunction, NovaRuntimeError, NovaClass, NovaInstance, NovaBoundMethod, NovaAttributeError, NovaModule
+from .modules import ModuleLoader
 
 class VirtualMachine:
     """The Nova Virtual Machine executor."""
@@ -8,6 +9,9 @@ class VirtualMachine:
         self.heap = Heap()
         self.heap.set("len", len)
         self.is_halted = False
+        
+        self.module_loader = ModuleLoader()
+        self.heap.set("__import__", self.module_loader.import_module)
 
     def load_program(self, instructions):
         code_obj = CodeObject("<main>", instructions)
@@ -168,7 +172,6 @@ class VirtualMachine:
         elif op == OpCode.CALL:
             argc = val
             args = stack.pop_n(argc)
-            args.reverse()  # Since they were popped off from top to bottom
             func = stack.pop()
 
             if isinstance(func, NovaFunction):
@@ -241,7 +244,7 @@ class VirtualMachine:
             
         elif op == OpCode.GET_ATTR:
             obj = stack.pop()
-            if isinstance(obj, NovaInstance):
+            if isinstance(obj, NovaInstance) or isinstance(obj, NovaModule):
                 stack.push(obj.get_attr(val))
             else:
                 raise NovaAttributeError(f"Cannot GET_ATTR '{val}' on type {type(obj)}")

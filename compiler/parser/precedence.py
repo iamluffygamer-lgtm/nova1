@@ -38,6 +38,7 @@ PRECEDENCES = {
     TokenType.PERCENT: Precedence.PRODUCT,
     TokenType.LPAREN: Precedence.CALL,
     TokenType.DOT: Precedence.INDEX,
+    TokenType.LBRACKET: Precedence.INDEX,
 }
 
 def get_precedence(token_type: TokenType) -> Precedence:

@@ -346,3 +346,13 @@ class NovaInstance:
 class NovaBoundMethod:
     instance: NovaInstance
     code: CodeObject
+
+@dataclass
+class NovaModule:
+    name: str
+    attributes: Dict[str, Any]
+
+    def get_attr(self, name: str) -> Any:
+        if name in self.attributes:
+            return self.attributes[name]
+        raise NovaAttributeError(f"module '{self.name}' has no attribute '{name}'")

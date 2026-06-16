@@ -1,0 +1,9 @@
+import io
+
+let path = "test_io_demo.txt"
+print("Writing to file...")
+io.write(path, "Hello Nova Standard Library!")
+
+print("Reading from file...")
+let content = io.read(path)
+print(content)

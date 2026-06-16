@@ -6,8 +6,9 @@ from typing import List, Any
 from compiler.lexer.lexer import TokenType
 from compiler.ast.nodes import (
     Program, Statement, Expression, Identifier, Literal, UnaryOp, BinaryOp, 
-    MemberAccess, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
-    ReturnStmt, LetStmt, ConstStmt, ExprStatement, Block, FunctionDef, ClassDef, PassStmt, Parameter
+    MemberAccess, Subscript, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
+    ReturnStmt, LetStmt, ConstStmt, ExprStatement, Block, FunctionDef, ClassDef, 
+    PassStmt, Parameter, ImportStmt, FromImportStmt
 )
 from vm.instructions import OpCode, Instruction
 from vm.memory import CodeObject
@@ -231,6 +232,32 @@ class Compiler:
             else:
                 self.emit(OpCode.STORE, node.name.name)
 
+        elif isinstance(node, ImportStmt):
+            self.emit(OpCode.LOAD_GLOBAL, '__import__')
+            self.emit(OpCode.PUSH, node.module_name.name)
+            self.emit(OpCode.CALL, 1)
+            
+            self.symbol_table.define(node.module_name.name)
+            scope = self.symbol_table.resolve(node.module_name.name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.STORE_GLOBAL, node.module_name.name)
+            else:
+                self.emit(OpCode.STORE, node.module_name.name)
+
+        elif isinstance(node, FromImportStmt):
+            self.emit(OpCode.LOAD_GLOBAL, '__import__')
+            self.emit(OpCode.PUSH, node.module_name.name)
+            self.emit(OpCode.CALL, 1)
+            self.emit(OpCode.GET_ATTR, node.imported_name.name)
+            
+            target_name = node.alias.name if node.alias else node.imported_name.name
+            self.symbol_table.define(target_name)
+            scope = self.symbol_table.resolve(target_name)
+            if scope == ScopeLevel.GLOBAL:
+                self.emit(OpCode.STORE_GLOBAL, target_name)
+            else:
+                self.emit(OpCode.STORE, target_name)
+
         elif isinstance(node, ReturnStmt):
             if node.value:
                 self.compile(node.value)
@@ -260,6 +287,11 @@ class Compiler:
         elif isinstance(node, MemberAccess):
             self.compile(node.object)
             self.emit(OpCode.GET_ATTR, node.member.name)
+
+        elif isinstance(node, Subscript):
+            self.compile(node.collection)
+            self.compile(node.index)
+            self.emit(OpCode.GET_SUBSCR, None)
 
         elif isinstance(node, UnaryOp):
             self.compile(node.operand)

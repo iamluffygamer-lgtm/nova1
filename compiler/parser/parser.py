@@ -6,9 +6,9 @@ from typing import List, Callable, Dict, Optional, Tuple
 from compiler.lexer.lexer import Token, TokenType
 from compiler.ast.nodes import (
     Program, Statement, Expression, Identifier, Literal, UnaryOp, BinaryOp, 
-    MemberAccess, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
+    MemberAccess, Subscript, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
     ReturnStmt, LetStmt, ConstStmt, ExprStatement, Block, FunctionDef, 
-    ClassDef, PassStmt, Parameter, TypeHint
+    ClassDef, PassStmt, Parameter, TypeHint, ImportStmt, FromImportStmt
 )
 from compiler.parser.errors import ParserError
 from compiler.parser.precedence import Precedence, get_precedence
@@ -48,6 +48,7 @@ class Parser:
         
         self.infix_parse_fns[TokenType.LPAREN] = self.parse_call_expression
         self.infix_parse_fns[TokenType.DOT] = self.parse_member_access
+        self.infix_parse_fns[TokenType.LBRACKET] = self.parse_subscript_expression
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -128,6 +129,10 @@ class Parser:
             return self.parse_class_def()
         elif tt == TokenType.PASS:
             return self.parse_pass_statement()
+        elif tt == TokenType.IMPORT:
+            return self.parse_import_stmt()
+        elif tt == TokenType.FROM:
+            return self.parse_from_import_stmt()
         else:
             return self.parse_expression_or_assignment()
 
@@ -294,6 +299,36 @@ class Parser:
         body = self.parse_block()
         return ClassDef(name, superclass, [], body)
 
+    def parse_import_stmt(self) -> ImportStmt:
+        tok = self.current_token()
+        self.advance() # consume 'import'
+        name_tok = self.current_token()
+        self.expect_current(TokenType.IDENTIFIER)
+        return ImportStmt(Identifier(name_tok.value, name_tok), tok)
+
+    def parse_from_import_stmt(self) -> FromImportStmt:
+        tok = self.current_token()
+        self.advance() # consume 'from'
+        
+        mod_tok = self.current_token()
+        self.expect_current(TokenType.IDENTIFIER)
+        module_name = Identifier(mod_tok.value, mod_tok)
+        
+        self.expect_current(TokenType.IMPORT)
+        
+        name_tok = self.current_token()
+        self.expect_current(TokenType.IDENTIFIER)
+        imported_name = Identifier(name_tok.value, name_tok)
+        
+        alias = None
+        if self.current_token().type == TokenType.AS:
+            self.advance() # consume 'as'
+            alias_tok = self.current_token()
+            self.expect_current(TokenType.IDENTIFIER)
+            alias = Identifier(alias_tok.value, alias_tok)
+            
+        return FromImportStmt(module_name, imported_name, alias, tok)
+
     # ── Expressions (Pratt Parser) ──────────────────────────────────────────
 
     def parse_expression(self, precedence: Precedence) -> Expression:
@@ -369,3 +404,9 @@ class Parser:
         tok = self.current_token()
         self.expect_current(TokenType.IDENTIFIER)
         return MemberAccess(object, Identifier(tok.value, tok))
+
+    def parse_subscript_expression(self, collection: Expression) -> Expression:
+        self.advance() # consume '['
+        index = self.parse_expression(Precedence.LOWEST)
+        self.expect_current(TokenType.RBRACKET)
+        return Subscript(collection, index)

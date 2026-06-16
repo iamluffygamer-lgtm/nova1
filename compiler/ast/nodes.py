@@ -49,6 +49,11 @@ class MemberAccess(Expression):
     member: Identifier
 
 @dataclass
+class Subscript(Expression):
+    collection: Expression
+    index: Expression
+
+@dataclass
 class FunctionCall(Expression):
     callee: Expression
     arguments: List[Expression]
@@ -157,7 +162,19 @@ class InterfaceDef(Statement):
 @dataclass
 class TryCatchStmt(Statement):
     try_block: Block
-    catch_type: TypeHint
+    catch_type: Any # TypeHint is not in scope here but Any works
     catch_name: Optional[Identifier]
     catch_block: Block
     finally_block: Optional[Block]
+
+@dataclass
+class ImportStmt(Statement):
+    module_name: Identifier
+    token: Token
+
+@dataclass
+class FromImportStmt(Statement):
+    module_name: Identifier
+    imported_name: Identifier
+    alias: Optional[Identifier]
+    token: Token

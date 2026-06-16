@@ -1,0 +1,8 @@
+import json
+
+let text = "{\"name\":\"Nova Language\", \"version\":\"0.4 Alpha\"}"
+print("Parsing JSON string...")
+let data = json.parse(text)
+
+print(data["name"])
+print(data["version"])

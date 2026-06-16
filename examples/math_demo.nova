@@ -1,0 +1,9 @@
+import math
+
+let x = 25
+print("Square root of 25 is:")
+print(math.sqrt(x))
+
+from math import pow
+print("2 to the power of 8 is:")
+print(pow(2, 8))
