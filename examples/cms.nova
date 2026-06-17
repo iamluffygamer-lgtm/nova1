@@ -32,8 +32,8 @@ def home(req):
         let post = posts[i]
         let author = get_author_name(post["author_id"])
         html = html + "<li>"
-        html = html + "<strong>" + web.safe_text(post["title"]) + "</strong> by " + web.safe_text(author)
-        html = html + " - <a href='/post/" + web.safe_text(post["id"]) + "'>Read</a>"
+        html = html + "<strong>{web.safe_text(post[\"title\"])}</strong> by {web.safe_text(author)}"
+        html = html + " - <a href='/post/{web.safe_text(post[\"id\"])}'>Read</a>"
         html = html + "</li>"
         i = i + 1
     html = html + "</ul>"
@@ -47,9 +47,9 @@ def view_post(req):
             return app.error(404, "Post not found")
         let post = posts[0]
         let author = get_author_name(post["author_id"])
-        let html = "<h1>" + web.safe_text(post["title"]) + "</h1>"
-        html = html + "<p><em>By " + web.safe_text(author) + "</em></p>"
-        html = html + "<p>" + web.safe_text(post["content"]) + "</p>"
+        let html = "<h1>{web.safe_text(post[\"title\"])}</h1>"
+        html = html + "<p><em>By {web.safe_text(author)}</em></p>"
+        html = html + "<p>{web.safe_text(post[\"content\"])}</p>"
         html = html + "<a href='/'>Back</a>"
         return app.html(html)
     catch KeyError as e:
@@ -64,7 +64,7 @@ def register_submit(req):
         let result = auth.register(req.form["username"], req.form["password"])
         if result["ok"]:
             return web.redirect("/login")
-        return app.html("Error: " + web.safe_text(result["error"]))
+        return app.html("Error: {web.safe_text(result[\"error\"])}")
     catch KeyError as e:
         return app.error(400, "Missing data")
 
@@ -99,9 +99,9 @@ def dashboard(req):
     while i < len(posts):
         let post = posts[i]
         html = html + "<li>"
-        html = html + "<strong>" + web.safe_text(post["title"]) + "</strong> "
-        html = html + "<a href='/post/" + web.safe_text(post["id"]) + "/edit'>Edit</a> | "
-        html = html + "<form action='/post/" + web.safe_text(post["id"]) + "/delete' method='post' style='display:inline'><button>Delete</button></form>"
+        html = html + "<strong>{web.safe_text(post[\"title\"])}</strong> "
+        html = html + "<a href='/post/{web.safe_text(post[\"id\"])}/edit'>Edit</a> | "
+        html = html + "<form action='/post/{web.safe_text(post[\"id\"])}/delete' method='post' style='display:inline'><button>Delete</button></form>"
         html = html + "</li>"
         i = i + 1
     html = html + "</ul>"
@@ -145,9 +145,9 @@ def edit_post_page(req):
             return app.error(403, "Forbidden")
         
         let html = "<h1>Edit Post</h1>"
-        html = html + "<form action='/post/" + web.safe_text(post["id"]) + "/edit' method='post'>"
-        html = html + "<div><label>Title:</label><input name='title' value='" + web.safe_text(post["title"]) + "'></div>"
-        html = html + "<div><label>Content:</label><textarea name='content'>" + web.safe_text(post["content"]) + "</textarea></div>"
+        html = html + "<form action='/post/{web.safe_text(post[\"id\"])}/edit' method='post'>"
+        html = html + "<div><label>Title:</label><input name='title' value='{web.safe_text(post[\"title\"])}'></div>"
+        html = html + "<div><label>Content:</label><textarea name='content'>{web.safe_text(post[\"content\"])}</textarea></div>"
         html = html + "<button>Update</button>"
         html = html + "</form><br><a href='/dashboard'>Cancel</a>"
         return app.html(html)

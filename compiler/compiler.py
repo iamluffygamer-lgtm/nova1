@@ -17,6 +17,9 @@ from compiler.symbol_table import SymbolTable, ScopeLevel
 class CompilerError(Exception):
     pass
 
+class InterpolationError(CompilerError):
+    pass
+
 class Compiler:
     def __init__(self, symbol_table: SymbolTable = None):
         self.instructions: List[Instruction] = []
@@ -334,7 +337,10 @@ class Compiler:
                 self.emit(OpCode.RETURN_NONE)
 
         elif isinstance(node, Literal):
-            self.emit(OpCode.PUSH, node.value)
+            if isinstance(node.value, str) and ('{' in node.value or '}' in node.value):
+                self.compile_interpolated_string(node.value)
+            else:
+                self.emit(OpCode.PUSH, node.value)
 
         elif isinstance(node, Identifier):
             scope = self.symbol_table.resolve(node.name)
@@ -427,3 +433,104 @@ class Compiler:
     def patch_jump(self, idx: int, target: int):
         instr = self.instructions[idx]
         self.instructions[idx] = Instruction(instr.opcode, target)
+
+    def compile_interpolated_string(self, text: str):
+        parts = []
+        i = 0
+        while i < len(text):
+            if text[i] == '{':
+                if i + 1 < len(text) and text[i+1] == '{':
+                    parts.append('{')
+                    i += 2
+                    continue
+                
+                start = i + 1
+                end = start
+                nested = 0
+                in_string = False
+                quote_char = None
+                triple = False
+                
+                while end < len(text):
+                    ch = text[end]
+                    if not in_string:
+                        if ch in ("'", '"'):
+                            in_string = True
+                            quote_char = ch
+                            if text[end:end+3] == ch*3:
+                                triple = True
+                                end += 2
+                        elif ch == '{':
+                            nested += 1
+                        elif ch == '}':
+                            if nested > 0:
+                                nested -= 1
+                            else:
+                                break
+                    else:
+                        if ch == '\\':
+                            end += 1
+                        elif ch == quote_char:
+                            if triple:
+                                if text[end:end+3] == ch*3:
+                                    in_string = False
+                                    triple = False
+                                    end += 2
+                            else:
+                                in_string = False
+                    end += 1
+                    
+                if end >= len(text):
+                    raise InterpolationError("Unterminated interpolation expression")
+                    
+                snippet = text[start:end].strip()
+                if not snippet:
+                    raise InterpolationError("Empty interpolation expression")
+                
+                from compiler.lexer.lexer import Lexer, LexerError
+                from compiler.parser.parser import Parser
+                try:
+                    lexer = Lexer(snippet)
+                    tokens = lexer.tokenize()
+                    parser = Parser(tokens)
+                    expr = parser.parse_expression(0)
+                except Exception as e:
+                    raise InterpolationError(f"Parser error from interpolation parser: {e}")
+                
+                parts.append(expr)
+                i = end + 1
+            elif text[i] == '}':
+                if i + 1 < len(text) and text[i+1] == '}':
+                    parts.append('}')
+                    i += 2
+                else:
+                    raise InterpolationError("Single '}' is not allowed")
+            else:
+                start = i
+                while i < len(text) and text[i] not in ('{', '}'):
+                    i += 1
+                parts.append(text[start:i])
+                
+        # Emit bytecode
+        first = True
+        for p in parts:
+            if isinstance(p, str):
+                if not p:
+                    continue
+                if first:
+                    self.emit(OpCode.PUSH, p)
+                    first = False
+                else:
+                    self.emit(OpCode.PUSH, p)
+                    self.emit(OpCode.ADD)
+            else:
+                if first:
+                    self.emit(OpCode.PUSH, "")
+                    first = False
+                
+                self.emit(OpCode.PUSH, "{}")
+                self.emit(OpCode.GET_ATTR, "format")
+                self.compile(p)
+                self.emit(OpCode.CALL, 1)
+                
+                self.emit(OpCode.ADD)

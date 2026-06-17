@@ -1,0 +1,22 @@
+// String Interpolation Example
+
+let user = "Alice"
+let posts = 12
+let is_admin = True
+
+// Basic variable interpolation
+print("User: {user}")
+
+// Numeric and boolean automatic conversion
+print("Total Posts: {posts}")
+print("Is Admin: {is_admin}")
+
+// Expressions
+print("Posts per month (approx): {posts / 12}")
+
+// Complex expressions and nested braces
+let score = 95
+print("Score + Bonus: { ((score + 5) * 2) }")
+
+// Escaping braces
+print("JSON skeleton: {{ \"name\": \"{user}\" }}")
