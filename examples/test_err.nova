@@ -1,0 +1,4 @@
+try:
+    throw KeyError("missing key")
+catch KeyError as e:
+    print("caught!")

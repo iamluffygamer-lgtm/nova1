@@ -1,0 +1,9 @@
+import web
+
+let app = web.App()
+
+def home(req):
+    return app.html("<h1>Hello from Nova Web!</h1><p>Served natively via Flask bridge.</p>")
+
+app.get("/", home)
+app.run(8080)

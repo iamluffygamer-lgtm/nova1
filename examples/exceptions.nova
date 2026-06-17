@@ -1,0 +1,25 @@
+print("--- Nova Exceptions Demo ---")
+
+try:
+    let x = 10 / 0
+catch ZeroDivisionError as e:
+    print("Caught division by zero!")
+    print(e.message)
+finally:
+    print("Cleanup after division test.")
+
+print("----------------------------")
+
+def test_custom():
+    try:
+        throw ValueError("Custom error thrown!")
+    catch ValueError as err:
+        print("Caught custom error:")
+        print(err.message)
+    finally:
+        print("Cleanup after custom error.")
+
+test_custom()
+
+print("----------------------------")
+print("Done!")

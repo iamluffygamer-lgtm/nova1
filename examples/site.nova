@@ -1,0 +1,74 @@
+import web
+
+let app = web.App()
+
+import json
+let todos = json.parse("[]")
+
+def render_todos():
+
+    let html = """
+    <html>
+    <head>
+        <title>Nova Todo</title>
+    </head>
+
+    <body>
+
+        <h1>Nova Todo App</h1>
+
+        <form action='/add' method='post'>
+            <input name='task' />
+            <button>Add Todo</button>
+        </form>
+
+        <hr>
+
+        <ul>
+    """
+
+    let i = 0
+
+    while i < len(todos):
+
+        html = html + "<li>" + web.safe_text(todos[i]) + "</li>"
+
+        i = i + 1
+
+    html = html + """
+        </ul>
+
+    </body>
+    </html>
+    """
+
+    return app.html(html)
+
+
+def home(req):
+    return render_todos()
+
+
+def add(req):
+
+    let task = req.form["task"]
+
+    if task != "":
+        todos.append(task)
+
+    return render_todos()
+
+
+def api(req):
+    import json
+    import string
+    # Since Nova 0.6 doesn't have dict literals yet, we construct it via json
+    let json_str = '{"count": ' + string.upper(len(todos)) + ', "todos": ' + json.stringify(todos) + '}'
+    return app.json(json.parse(json_str))
+
+
+app.get("/", home)
+app.post("/add", add)
+app.get("/api", api)
+
+app.run(8080)

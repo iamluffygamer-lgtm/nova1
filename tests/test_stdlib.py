@@ -13,7 +13,7 @@ def run_code(code: str, capsys):
     vm = VirtualMachine()
     vm.load_program(instructions)
     vm.run()
-    return capsys.readouterr().out.strip()
+    return capsys.readouterr().out.replace('\r\n', '\n').strip()
 
 def test_io_import(capsys, tmp_path):
     import os
@@ -33,4 +33,4 @@ print(string.upper("hello"))
 print(string.split("a,b,c", ","))
     """
     out = run_code(code, capsys)
-    assert out == "HELLO\\n['a', 'b', 'c']"
+    assert out == "HELLO\n['a', 'b', 'c']"

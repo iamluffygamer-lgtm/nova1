@@ -39,40 +39,78 @@ MAX_CALL_DEPTH: int  = 256      # call stack (recursion) limit
 
 
 # ---------------------------------------------------------------------------
-# Runtime Errors
+# Exceptions
 # ---------------------------------------------------------------------------
 
-class NovaRuntimeError(Exception):
-    """Base for all VM-level runtime errors."""
+class NovaError(Exception):
+    """Base class for all Nova runtime exceptions."""
+    def __init__(self, message: str = "", nova_type: str = "NovaError"):
+        super().__init__(message)
+        self.message = message
+        self.nova_type = nova_type   # used by MATCH_EXCEPTION
 
-class NovaStackOverflow(NovaRuntimeError):
-    """Raised when a ValueStack exceeds MAX_STACK_DEPTH."""
+class NovaTypeError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "TypeError")
 
-class NovaStackUnderflow(NovaRuntimeError):
-    """Raised when popping from an empty ValueStack."""
+class NovaValueError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "ValueError")
 
-class NovaNameError(NovaRuntimeError):
-    """Variable not found in any reachable scope."""
+class NovaIndexError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "IndexError")
 
-class NovaAttributeError(NovaRuntimeError):
-    """Attribute not found on an object."""
+class NovaKeyError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "KeyError")
 
-class NovaIndexError(NovaRuntimeError):
-    """List index out of range."""
+class NovaFileNotFoundError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "FileNotFoundError")
 
-class NovaKeyError(NovaRuntimeError):
-    """Dict key not found."""
+class NovaIOError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "IOError")
 
-class NovaTypeError(NovaRuntimeError):
-    """Operation applied to incompatible types."""
+class NovaRuntimeError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "RuntimeError")
 
-class NovaZeroDivisionError(NovaRuntimeError):
-    """Division or modulo by zero."""
+class NovaNotImplementedError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "NotImplementedError")
+
+class NovaZeroDivisionError(NovaError):
+    def __init__(self, msg=""): super().__init__(msg, "ZeroDivisionError")
 
 class NovaCallDepthError(NovaRuntimeError):
     """Call stack exceeded MAX_CALL_DEPTH."""
 
+class NovaStackOverflow(NovaRuntimeError):
+    pass
 
+class NovaStackUnderflow(NovaRuntimeError):
+    pass
+
+class NovaNameError(NovaRuntimeError):
+    pass
+
+class NovaAttributeError(NovaRuntimeError):
+    pass
+
+class NovaCallDepthError(NovaRuntimeError):
+    """Call stack exceeded MAX_CALL_DEPTH."""
+
+NOVA_EXCEPTION_TYPES: Dict[str, type] = {
+    "NovaError":           NovaError,
+    "TypeError":           NovaTypeError,
+    "ValueError":          NovaValueError,
+    "IndexError":          NovaIndexError,
+    "KeyError":            NovaKeyError,
+    "FileNotFoundError":   NovaFileNotFoundError,
+    "IOError":             NovaIOError,
+    "RuntimeError":        NovaRuntimeError,
+    "NotImplementedError": NovaNotImplementedError,
+    "ZeroDivisionError":   NovaZeroDivisionError,
+}
+
+@dataclass
+class ExceptionState:
+    exception: NovaError
+    handled: bool = False
 # ---------------------------------------------------------------------------
 # CodeObject  — the compiled representation of a function or module
 # ---------------------------------------------------------------------------
@@ -236,6 +274,7 @@ class Frame:
     return_value: Any = None
     try_stack: List[int] = field(default_factory=list)   # list of handler_ip
     caller_frame: Optional["Frame"] = field(default=None, repr=False)
+    is_bridge: bool = False
 
     def fetch(self) -> Optional["Instruction"]:
         """

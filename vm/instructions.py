@@ -320,6 +320,12 @@ class OpCode(Enum):
     Operand: exception class name (str).
     """
 
+    GET_EXCEPTION = auto()
+    """GET_EXCEPTION  ( -- exception )
+    Push the currently active exception object onto the stack.
+    Used to bind the exception to the 'as e' alias in catch blocks.
+    """
+
     # ── I/O (stdlib bridge) ───────────────────────────────────────────────────
 
     PRINT = auto()

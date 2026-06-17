@@ -5,7 +5,8 @@ from typing import Dict, Any
 from .memory import NovaModule, NovaRuntimeError
 
 class ModuleLoader:
-    def __init__(self):
+    def __init__(self, vm=None):
+        self.vm = vm
         self.module_cache: Dict[str, NovaModule] = {}
         self.register_stdlib()
 
@@ -57,6 +58,26 @@ class ModuleLoader:
             "stringify": json.dumps
         }
         self.module_cache["json"] = NovaModule("json", json_attrs)
+
+        # --- web ---
+        try:
+            from stdlib.web import NovaWebApp, escape, safe_text
+            self.module_cache["web"] = NovaModule("web", {
+                "App": lambda: NovaWebApp(self.vm),
+                "escape": escape,
+                "safe_text": safe_text
+            })
+        except ImportError:
+            pass
+
+        # --- db ---
+        try:
+            from stdlib.db import NovaDBConnection
+            self.module_cache["db"] = NovaModule("db", {
+                "connect": lambda path: NovaDBConnection(path)
+            })
+        except ImportError:
+            pass
 
     def import_module(self, module_name: str) -> NovaModule:
         if module_name in self.module_cache:

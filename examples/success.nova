@@ -1,0 +1,18 @@
+import db
+
+let title = "Nova's First Real App"
+
+let conn = db.connect("test.db")
+
+conn.execute("CREATE TABLE IF NOT EXISTS posts(title TEXT)")
+
+conn.execute(
+    "INSERT INTO posts(title) VALUES (?)",
+    title
+)
+
+let rows = conn.query(
+    "SELECT * FROM posts"
+)
+
+print(rows[0]["title"])

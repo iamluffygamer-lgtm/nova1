@@ -1,0 +1,11 @@
+import web
+import json
+
+let app = web.App()
+
+def api_home(req):
+    let data = json.parse("{\"status\": \"ok\", \"message\": \"API is running\"}")
+    return app.json(data)
+
+app.get("/api", api_home)
+app.run(8081)

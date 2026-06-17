@@ -1,0 +1,43 @@
+import web
+import db
+
+let app = web.App()
+let conn = db.connect("notes.db")
+
+conn.execute(
+"""CREATE TABLE IF NOT EXISTS notes(
+    id INTEGER PRIMARY KEY,
+    text TEXT
+)"""
+)
+
+def home(req):
+
+    let notes = conn.query(
+        "SELECT * FROM notes ORDER BY id DESC"
+    )
+
+    let html = "<h1>Nova Notes</h1>" + "<form action='/add' method='post'>" + "<input name='note'>" + "<button>Add</button>" + "</form>" + "<hr>"
+
+    let i = 0
+
+    while i < len(notes):
+
+        html = html + "<p>" + web.safe_text(notes[i]["text"]) + "</p>"
+
+        i = i + 1
+
+    return app.html(html)
+
+def add(req):
+
+    let note = req.form["note"]
+
+    conn.execute("INSERT INTO notes(text) VALUES ('" + note + "')")
+
+    return home(req)
+
+app.get("/", home)
+app.post("/add", add)
+
+app.run(8080)

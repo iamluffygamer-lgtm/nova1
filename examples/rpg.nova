@@ -1,0 +1,50 @@
+class Hero:
+
+    def init(name):
+        this.name = name
+        this.hp = 100
+        this.attack_power = 20
+
+    def attack(monster):
+        print(this.name + " attacks " + monster.name)
+        monster.hp = monster.hp - this.attack_power
+
+
+class Monster:
+
+    def init(name, hp):
+        this.name = name
+        this.hp = hp
+        this.attack_power = 10
+
+    def attack(hero):
+        print(this.name + " attacks " + hero.name)
+        hero.hp = hero.hp - this.attack_power
+
+
+let hero = Hero("Kapil")
+let goblin = Monster("Goblin", 60)
+
+print("=== NOVA RPG ===")
+
+while hero.hp > 0 and goblin.hp > 0:
+
+    hero.attack(goblin)
+
+    print("Goblin HP:")
+    print(goblin.hp)
+
+    if goblin.hp > 0:
+
+        goblin.attack(hero)
+
+        print("Hero HP:")
+        print(hero.hp)
+
+if hero.hp > 0:
+    print("Victory!")
+
+if goblin.hp > 0:
+    print("Game Over!")
+
+print("=== END ===")

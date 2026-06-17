@@ -69,7 +69,7 @@ def test_function_call():
         Instruction(OpCode.SUB),
         Instruction(OpCode.RETURN)
     ]
-    sub_code = CodeObject("sub_two", sub_instr)
+    sub_code = CodeObject("sub_two", sub_instr, 1, ["arg0"])
 
     # Main program:
     # 0: PUSH <sub_code>

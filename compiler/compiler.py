@@ -8,10 +8,10 @@ from compiler.ast.nodes import (
     Program, Statement, Expression, Identifier, Literal, UnaryOp, BinaryOp, 
     MemberAccess, Subscript, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
     ReturnStmt, LetStmt, ConstStmt, ExprStatement, Block, FunctionDef, ClassDef, 
-    PassStmt, Parameter, ImportStmt, FromImportStmt
+    PassStmt, Parameter, ImportStmt, FromImportStmt, TryCatchStmt, ThrowStmt
 )
 from vm.instructions import OpCode, Instruction
-from vm.memory import CodeObject
+from vm.memory import CodeObject, NOVA_EXCEPTION_TYPES
 from compiler.symbol_table import SymbolTable, ScopeLevel
 
 class CompilerError(Exception):
@@ -170,11 +170,10 @@ class Compiler:
         elif isinstance(node, FunctionDef):
             func_compiler = Compiler(SymbolTable(self.symbol_table))
             
-            # Map VM's "arg0", "arg1" locals into named parameters
+            param_names = []
             for i, param in enumerate(node.parameters):
                 func_compiler.symbol_table.define(param.name.name)
-                func_compiler.emit(OpCode.LOAD, f"arg{i}")
-                func_compiler.emit(OpCode.STORE, param.name.name)
+                param_names.append(param.name.name)
                 
             func_compiler.compile(node.body)
             
@@ -182,7 +181,7 @@ class Compiler:
             if not func_compiler.instructions or func_compiler.instructions[-1].opcode != OpCode.RETURN:
                 func_compiler.emit(OpCode.RETURN_NONE)
                 
-            code_obj = CodeObject(node.name.name, func_compiler.instructions, len(node.parameters))
+            code_obj = CodeObject(node.name.name, func_compiler.instructions, len(node.parameters), param_names)
             
             self.emit(OpCode.PUSH, code_obj)
             self.emit(OpCode.MAKE_FUNCTION, node.name.name)
@@ -201,16 +200,16 @@ class Compiler:
             for method in node.body.statements:
                 if isinstance(method, FunctionDef):
                     func_compiler = Compiler(SymbolTable(self.symbol_table))
+                    param_names = []
                     for i, param in enumerate(method.parameters):
                         func_compiler.symbol_table.define(param.name.name)
-                        func_compiler.emit(OpCode.LOAD, f"arg{i}")
-                        func_compiler.emit(OpCode.STORE, param.name.name)
+                        param_names.append(param.name.name)
                     func_compiler.symbol_table.define('this') # For method body to resolve 'this'
                     func_compiler.compile(method.body)
                     if not func_compiler.instructions or func_compiler.instructions[-1].opcode != OpCode.RETURN:
                         func_compiler.emit(OpCode.RETURN_NONE)
                     
-                    code_obj = CodeObject(method.name.name, func_compiler.instructions, len(method.parameters))
+                    code_obj = CodeObject(method.name.name, func_compiler.instructions, len(method.parameters), param_names)
                     self.emit(OpCode.LOAD, '__methods__')
                     self.emit(OpCode.PUSH, code_obj)
                     self.emit(OpCode.MAKE_FUNCTION, method.name.name)
@@ -258,6 +257,75 @@ class Compiler:
             else:
                 self.emit(OpCode.STORE, target_name)
 
+        elif isinstance(node, TryCatchStmt):
+            catch_label_placeholder = len(self.instructions)
+            self.emit(OpCode.SETUP_TRY, 0)
+            
+            self.compile(node.try_block)
+            
+            self.emit(OpCode.POP_TRY)
+            
+            end_jumps = []
+            end_jumps.append(len(self.instructions))
+            self.emit(OpCode.JMP, 0)
+            
+            # Patch SETUP_TRY to point to the catch handler
+            self.patch_jump(catch_label_placeholder, len(self.instructions))
+            
+            if node.catch_type:
+                self.emit(OpCode.MATCH_EXCEPTION, node.catch_type.name)
+                
+                unhandled_jump_placeholder = len(self.instructions)
+                self.emit(OpCode.JMP_IF_FALSE, 0)
+                
+                self.symbol_table = SymbolTable(self.symbol_table)
+                if node.catch_name:
+                    self.emit(OpCode.GET_EXCEPTION)
+                    self.symbol_table.define(node.catch_name.name)
+                    scope = self.symbol_table.resolve(node.catch_name.name)
+                    if scope == ScopeLevel.GLOBAL:
+                        self.emit(OpCode.STORE_GLOBAL, node.catch_name.name)
+                    else:
+                        self.emit(OpCode.STORE, node.catch_name.name)
+                        
+                self.compile(node.catch_block)
+                self.symbol_table = self.symbol_table.parent
+                
+                end_jumps.append(len(self.instructions))
+                self.emit(OpCode.JMP, 0)
+                
+                # Unhandled exceptions jump here
+                self.patch_jump(unhandled_jump_placeholder, len(self.instructions))
+                if node.finally_block:
+                    self.compile(node.finally_block)
+                self.emit(OpCode.GET_EXCEPTION)
+                self.emit(OpCode.THROW)
+                
+            else:
+                if node.catch_block:
+                    # Catch-all
+                    self.symbol_table = SymbolTable(self.symbol_table)
+                    self.compile(node.catch_block)
+                    self.symbol_table = self.symbol_table.parent
+                    end_jumps.append(len(self.instructions))
+                    self.emit(OpCode.JMP, 0)
+                else:
+                    # No catch block at all
+                    if node.finally_block:
+                        self.compile(node.finally_block)
+                    self.emit(OpCode.GET_EXCEPTION)
+                    self.emit(OpCode.THROW)
+                
+            for j in end_jumps:
+                self.patch_jump(j, len(self.instructions))
+                
+            if node.finally_block:
+                self.compile(node.finally_block)
+
+        elif isinstance(node, ThrowStmt):
+            self.compile(node.exception)
+            self.emit(OpCode.THROW)
+
         elif isinstance(node, ReturnStmt):
             if node.value:
                 self.compile(node.value)
@@ -276,11 +344,13 @@ class Compiler:
                 self.emit(OpCode.LOAD, node.name)
             else:
                 # Fallback check for builtins like 'print'
-                if node.name == "print":
-                    self.emit(OpCode.LOAD_GLOBAL, "print")
+                if node.name in ["print", "len"]:
+                    self.emit(OpCode.LOAD_GLOBAL, node.name)
                 elif node.name == "this":
                     # Let it pass as local LOAD for methods
                     self.emit(OpCode.LOAD, "this")
+                elif node.name in NOVA_EXCEPTION_TYPES:
+                    self.emit(OpCode.LOAD_GLOBAL, node.name)
                 else:
                     raise CompilerError(f"Undefined variable '{node.name}'")
 

@@ -8,7 +8,8 @@ from compiler.ast.nodes import (
     Program, Statement, Expression, Identifier, Literal, UnaryOp, BinaryOp, 
     MemberAccess, Subscript, FunctionCall, Assignment, IfStmt, WhileStmt, ForStmt, 
     ReturnStmt, LetStmt, ConstStmt, ExprStatement, Block, FunctionDef, 
-    ClassDef, PassStmt, Parameter, TypeHint, ImportStmt, FromImportStmt
+    ClassDef, PassStmt, Parameter, TypeHint, ImportStmt, FromImportStmt,
+    TryCatchStmt, ThrowStmt
 )
 from compiler.parser.errors import ParserError
 from compiler.parser.precedence import Precedence, get_precedence
@@ -133,8 +134,48 @@ class Parser:
             return self.parse_import_stmt()
         elif tt == TokenType.FROM:
             return self.parse_from_import_stmt()
+        elif tt == TokenType.TRY:
+            return self.parse_try_statement()
+        elif tt == TokenType.THROW:
+            return self.parse_throw_statement()
         else:
             return self.parse_expression_or_assignment()
+
+    def parse_try_statement(self) -> TryCatchStmt:
+        self.advance() # consume 'try'
+        try_block = self.parse_block()
+        
+        catch_type = None
+        catch_name = None
+        catch_block = None
+        
+        if self.current_token().type == TokenType.CATCH:
+            self.advance() # consume 'catch'
+            # catch TYPE as e
+            catch_type_tok = self.current_token()
+            self.expect_current(TokenType.IDENTIFIER)
+            catch_type = Identifier(catch_type_tok.value, catch_type_tok)
+            
+            if self.current_token().type == TokenType.AS:
+                self.advance() # consume 'as'
+                catch_name_tok = self.current_token()
+                self.expect_current(TokenType.IDENTIFIER)
+                catch_name = Identifier(catch_name_tok.value, catch_name_tok)
+                
+            catch_block = self.parse_block()
+            
+        finally_block = None
+        if self.current_token().type == TokenType.FINALLY:
+            self.advance() # consume 'finally'
+            finally_block = self.parse_block()
+            
+        return TryCatchStmt(try_block, catch_type, catch_name, catch_block, finally_block)
+
+    def parse_throw_statement(self) -> ThrowStmt:
+        tok = self.current_token()
+        self.advance() # consume 'throw'
+        expr = self.parse_expression(Precedence.LOWEST)
+        return ThrowStmt(tok, expr)
 
     def parse_let_statement(self) -> LetStmt:
         kw = self.current_token()

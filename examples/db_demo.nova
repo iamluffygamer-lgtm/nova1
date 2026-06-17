@@ -1,0 +1,17 @@
+import db
+
+let conn = db.connect("demo.db")
+
+conn.execute(
+"CREATE TABLE IF NOT EXISTS notes(text TEXT)"
+)
+
+conn.execute(
+"INSERT INTO notes VALUES ('Hello Nova')"
+)
+
+let rows = conn.query(
+"SELECT * FROM notes"
+)
+
+print(rows)

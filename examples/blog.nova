@@ -1,0 +1,88 @@
+import web
+import db
+
+let app = web.App()
+let conn = db.connect("blog.db")
+
+conn.execute("CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY, title TEXT, content TEXT)")
+
+def home(req):
+    let posts = conn.query("SELECT * FROM posts ORDER BY id DESC")
+    let html = "<h1>Nova Blog</h1>" + "<a href='/create'>Create Post</a>" + "<hr>" + "<ul>"
+    let i = 0
+    while i < len(posts):
+        let post = posts[i]
+        html = html + "<li>"
+        html = html + "<a href='/post/" + web.safe_text(post["id"]) + "'>View</a> | "
+        html = html + "<a href='/post/" + web.safe_text(post["id"]) + "/edit'>Edit</a> | "
+        html = html + "<form action='/post/" + web.safe_text(post["id"]) + "/delete' method='post' style='display:inline'><button>Delete</button></form> "
+        html = html + " - " + web.safe_text(post["title"]) + "</li>"
+        i = i + 1
+    html = html + "</ul>"
+    return app.html(html)
+
+def create_form(req):
+    let html = "<h1>Create Post</h1>" + "<form action='/posts' method='post'>" + "<div><label>Title:</label><input name='title'></div>" + "<div><label>Content:</label><textarea name='content'></textarea></div>" + "<button>Publish</button>" + "</form>" + "<a href='/'>Back</a>"
+    return app.html(html)
+
+def create_post(req):
+    try:
+        let title = req.form["title"]
+        let content = req.form["content"]
+        conn.execute("INSERT INTO posts(title, content) VALUES (?, ?)", title, content)
+        return app.redirect("/")
+    catch KeyError as e:
+        return app.error(400, "Missing title or content")
+
+def view_post(req):
+    try:
+        let id = req.params["id"]
+        let posts = conn.query("SELECT * FROM posts WHERE id = ?", id)
+        if len(posts) == 0:
+            return app.error(404, "Post not found")
+        let post = posts[0]
+        let html = "<h1>" + web.safe_text(post["title"]) + "</h1>" + "<p>" + web.safe_text(post["content"]) + "</p>" + "<a href='/'>Back to Home</a>"
+        return app.html(html)
+    catch KeyError as e:
+        return app.error(400, "Missing post id")
+
+app.get("/", home)
+app.get("/create", create_form)
+app.post("/posts", create_post)
+app.get("/post/:id", view_post)
+
+def edit_form(req):
+    try:
+        let id = req.params["id"]
+        let posts = conn.query("SELECT * FROM posts WHERE id = ?", id)
+        if len(posts) == 0:
+            return app.error(404, "Post not found")
+        let post = posts[0]
+        let html = "<h1>Edit Post</h1>" + "<form action='/post/" + web.safe_text(post["id"]) + "/edit' method='post'>" + "<div><label>Title:</label><input name='title' value='" + web.safe_text(post["title"]) + "'></div>" + "<div><label>Content:</label><textarea name='content'>" + web.safe_text(post["content"]) + "</textarea></div>" + "<button>Update</button>" + "</form>" + "<a href='/'>Back</a>"
+        return app.html(html)
+    catch KeyError as e:
+        return app.error(400, "Missing post id")
+
+def edit_post(req):
+    try:
+        let id = req.params["id"]
+        let title = req.form["title"]
+        let content = req.form["content"]
+        conn.execute("UPDATE posts SET title = ?, content = ? WHERE id = ?", title, content, id)
+        return app.redirect("/")
+    catch KeyError as e:
+        return app.error(400, "Missing data")
+
+def delete_post(req):
+    try:
+        let id = req.params["id"]
+        conn.execute("DELETE FROM posts WHERE id = ?", id)
+        return app.redirect("/")
+    catch KeyError as e:
+        return app.error(400, "Missing data")
+
+app.get("/post/:id/edit", edit_form)
+app.post("/post/:id/edit", edit_post)
+app.post("/post/:id/delete", delete_post)
+
+app.run(8080)
