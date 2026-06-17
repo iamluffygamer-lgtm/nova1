@@ -61,11 +61,12 @@ class ModuleLoader:
 
         # --- web ---
         try:
-            from stdlib.web import NovaWebApp, escape, safe_text
+            from stdlib.web import NovaWebApp, escape, safe_text, redirect
             self.module_cache["web"] = NovaModule("web", {
                 "App": lambda: NovaWebApp(self.vm),
                 "escape": escape,
-                "safe_text": safe_text
+                "safe_text": safe_text,
+                "redirect": redirect
             })
         except ImportError:
             pass
@@ -75,6 +76,22 @@ class ModuleLoader:
             from stdlib.db import NovaDBConnection
             self.module_cache["db"] = NovaModule("db", {
                 "connect": lambda path: NovaDBConnection(path)
+            })
+        except ImportError:
+            pass
+
+        # --- auth ---
+        try:
+            import stdlib.auth
+            self.module_cache["auth"] = NovaModule("auth", {
+                "register": stdlib.auth.register,
+                "login": stdlib.auth.login,
+                "set_session": stdlib.auth.set_session,
+                "logged_in": stdlib.auth.logged_in,
+                "current_user": stdlib.auth.current_user,
+                "clear_session": stdlib.auth.clear_session,
+                "register_form": stdlib.auth.register_form,
+                "login_form": stdlib.auth.login_form
             })
         except ImportError:
             pass

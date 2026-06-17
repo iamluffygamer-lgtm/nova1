@@ -1,0 +1,211 @@
+import web
+import auth
+import db
+
+let app = web.App()
+let conn = db.connect("cms.db")
+let auth_conn = db.connect("nova_auth.db")
+
+conn.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT)")
+conn.execute("CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, title TEXT, content TEXT, author_id INTEGER)")
+
+def get_author_name(author_id):
+    let rows = auth_conn.query("SELECT username FROM nova_users WHERE id = ?", author_id)
+    if len(rows) > 0:
+        return rows[0]["username"]
+    return "Unknown"
+
+def home(req):
+    let posts = conn.query("SELECT * FROM posts ORDER BY id DESC")
+    let html = "<h1>Nova CMS</h1>"
+    
+    html = html + "<nav>"
+    if auth.logged_in(req):
+        html = html + "<a href='/dashboard'>Dashboard</a> | <a href='/logout'>Logout</a>"
+    else:
+        html = html + "<a href='/login'>Login</a> | <a href='/register'>Register</a>"
+    html = html + "</nav><hr>"
+
+    html = html + "<ul>"
+    let i = 0
+    while i < len(posts):
+        let post = posts[i]
+        let author = get_author_name(post["author_id"])
+        html = html + "<li>"
+        html = html + "<strong>" + web.safe_text(post["title"]) + "</strong> by " + web.safe_text(author)
+        html = html + " - <a href='/post/" + web.safe_text(post["id"]) + "'>Read</a>"
+        html = html + "</li>"
+        i = i + 1
+    html = html + "</ul>"
+    return app.html(html)
+
+def view_post(req):
+    try:
+        let id = req.params["id"]
+        let posts = conn.query("SELECT * FROM posts WHERE id = ?", id)
+        if len(posts) == 0:
+            return app.error(404, "Post not found")
+        let post = posts[0]
+        let author = get_author_name(post["author_id"])
+        let html = "<h1>" + web.safe_text(post["title"]) + "</h1>"
+        html = html + "<p><em>By " + web.safe_text(author) + "</em></p>"
+        html = html + "<p>" + web.safe_text(post["content"]) + "</p>"
+        html = html + "<a href='/'>Back</a>"
+        return app.html(html)
+    catch KeyError as e:
+        return app.error(400, "Missing post id")
+
+def register_page(req):
+    let html = "<h1>Register</h1>" + auth.register_form() + "<br><a href='/'>Back</a>"
+    return app.html(html)
+
+def register_submit(req):
+    try:
+        let result = auth.register(req.form["username"], req.form["password"])
+        if result["ok"]:
+            return web.redirect("/login")
+        return app.html("Error: " + web.safe_text(result["error"]))
+    catch KeyError as e:
+        return app.error(400, "Missing data")
+
+def login_page(req):
+    let html = "<h1>Login</h1>" + auth.login_form() + "<br><a href='/'>Back</a>"
+    return app.html(html)
+
+def login_submit(req):
+    try:
+        let result = auth.login(req.form["username"], req.form["password"])
+        if result["ok"]:
+            let res = web.redirect("/dashboard")
+            return auth.set_session(res, result["user_id"])
+        return app.html("Invalid credentials")
+    catch KeyError as e:
+        return app.error(400, "Missing data")
+
+def logout(req):
+    let res = web.redirect("/")
+    return auth.clear_session(res, req)
+
+def dashboard(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let user = auth.current_user(req)
+    let posts = conn.query("SELECT * FROM posts WHERE author_id = ? ORDER BY id DESC", user["id"])
+    let html = "<h1>Dashboard</h1>"
+    html = html + "<p>Welcome " + web.safe_text(user["username"]) + "</p>"
+    html = html + "<p><a href='/post/new'>Create New Post</a></p>"
+    html = html + "<h2>Your Posts</h2><ul>"
+    let i = 0
+    while i < len(posts):
+        let post = posts[i]
+        html = html + "<li>"
+        html = html + "<strong>" + web.safe_text(post["title"]) + "</strong> "
+        html = html + "<a href='/post/" + web.safe_text(post["id"]) + "/edit'>Edit</a> | "
+        html = html + "<form action='/post/" + web.safe_text(post["id"]) + "/delete' method='post' style='display:inline'><button>Delete</button></form>"
+        html = html + "</li>"
+        i = i + 1
+    html = html + "</ul>"
+    html = html + "<br><a href='/'>Home</a> | <a href='/logout'>Logout</a>"
+    return app.html(html)
+
+def new_post_page(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let html = "<h1>Create Post</h1>"
+    html = html + "<form action='/post/new' method='post'>"
+    html = html + "<div><label>Title:</label><input name='title'></div>"
+    html = html + "<div><label>Content:</label><textarea name='content'></textarea></div>"
+    html = html + "<button>Create</button>"
+    html = html + "</form><br><a href='/dashboard'>Cancel</a>"
+    return app.html(html)
+
+def new_post_submit(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let user = auth.current_user(req)
+    try:
+        let title = req.form["title"]
+        let content = req.form["content"]
+        conn.execute("INSERT INTO posts (title, content, author_id) VALUES (?, ?, ?)", title, content, user["id"])
+        return web.redirect("/dashboard")
+    catch KeyError as e:
+        return app.error(400, "Missing title or content")
+
+def edit_post_page(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let user = auth.current_user(req)
+    try:
+        let id = req.params["id"]
+        let posts = conn.query("SELECT * FROM posts WHERE id = ?", id)
+        if len(posts) == 0:
+            return app.error(404, "Post not found")
+        let post = posts[0]
+        if post["author_id"] != user["id"]:
+            return app.error(403, "Forbidden")
+        
+        let html = "<h1>Edit Post</h1>"
+        html = html + "<form action='/post/" + web.safe_text(post["id"]) + "/edit' method='post'>"
+        html = html + "<div><label>Title:</label><input name='title' value='" + web.safe_text(post["title"]) + "'></div>"
+        html = html + "<div><label>Content:</label><textarea name='content'>" + web.safe_text(post["content"]) + "</textarea></div>"
+        html = html + "<button>Update</button>"
+        html = html + "</form><br><a href='/dashboard'>Cancel</a>"
+        return app.html(html)
+    catch KeyError as e:
+        return app.error(400, "Missing post id")
+
+def edit_post_submit(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let user = auth.current_user(req)
+    try:
+        let id = req.params["id"]
+        let title = req.form["title"]
+        let content = req.form["content"]
+        
+        let posts = conn.query("SELECT * FROM posts WHERE id = ?", id)
+        if len(posts) == 0:
+            return app.error(404, "Post not found")
+        let post = posts[0]
+        if post["author_id"] != user["id"]:
+            return app.error(403, "Forbidden")
+            
+        conn.execute("UPDATE posts SET title = ?, content = ? WHERE id = ?", title, content, id)
+        return web.redirect("/dashboard")
+    catch KeyError as e:
+        return app.error(400, "Missing data")
+
+def delete_post_submit(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let user = auth.current_user(req)
+    try:
+        let id = req.params["id"]
+        let posts = conn.query("SELECT * FROM posts WHERE id = ?", id)
+        if len(posts) == 0:
+            return app.error(404, "Post not found")
+        let post = posts[0]
+        if post["author_id"] != user["id"]:
+            return app.error(403, "Forbidden")
+            
+        conn.execute("DELETE FROM posts WHERE id = ?", id)
+        return web.redirect("/dashboard")
+    catch KeyError as e:
+        return app.error(400, "Missing data")
+
+app.get("/", home)
+app.get("/post/:id", view_post)
+app.get("/register", register_page)
+app.post("/register", register_submit)
+app.get("/login", login_page)
+app.post("/login", login_submit)
+app.get("/logout", logout)
+
+app.get("/dashboard", dashboard)
+app.get("/post/new", new_post_page)
+app.post("/post/new", new_post_submit)
+app.get("/post/:id/edit", edit_post_page)
+app.post("/post/:id/edit", edit_post_submit)
+app.post("/post/:id/delete", delete_post_submit)
+
+app.run(8080)

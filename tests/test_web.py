@@ -34,6 +34,8 @@ def test_nova_request_parsing():
     mock_flask_req.args = {"name": "Kapil"}
     mock_flask_req.form = {}
     mock_flask_req.headers = {"X-Test": "123"}
+    mock_flask_req.cookies = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
 
     req = NovaRequest(mock_flask_req)
@@ -94,6 +96,8 @@ def mock_handler(req):
     mock_flask_req.args = {}
     mock_flask_req.form = {}
     mock_flask_req.headers = {}
+    mock_flask_req.cookies = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
 
     req = NovaRequest(mock_flask_req)
@@ -131,6 +135,7 @@ def test_route_params_single():
     mock_flask_req.args = {}
     mock_flask_req.form = {}
     mock_flask_req.headers = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
     
     req = NovaRequest(mock_flask_req, {'id': '5'})
@@ -143,6 +148,7 @@ def test_route_params_multiple():
     mock_flask_req.args = {}
     mock_flask_req.form = {}
     mock_flask_req.headers = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
     
     req = NovaRequest(mock_flask_req, {'user_id': '7', 'post_id': '12'})
@@ -156,6 +162,7 @@ def test_route_params_existing_query():
     mock_flask_req.args = {'q': 'nova'}
     mock_flask_req.form = {}
     mock_flask_req.headers = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
     
     req = NovaRequest(mock_flask_req)
@@ -168,6 +175,7 @@ def test_route_params_merge():
     mock_flask_req.args = {'q': 'test'}
     mock_flask_req.form = {}
     mock_flask_req.headers = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
     
     req = NovaRequest(mock_flask_req, {'id': '5'})
@@ -181,6 +189,7 @@ def test_route_params_override():
     mock_flask_req.args = {'id': '999'}
     mock_flask_req.form = {}
     mock_flask_req.headers = {}
+    mock_flask_req.cookies = {}
     mock_flask_req.is_json = False
     
     req = NovaRequest(mock_flask_req, {'id': '5'})

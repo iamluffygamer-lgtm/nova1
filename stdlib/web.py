@@ -10,6 +10,13 @@ def escape(text):
 def safe_text(text):
     return escape(text)
 
+def redirect(url: str):
+    return NovaResponse(
+        body="",
+        status=302,
+        headers={"Location": url}
+    )
+
 class NovaRequest:
     def __init__(self, flask_req, path_kwargs=None):
         self.method = flask_req.method
@@ -19,6 +26,7 @@ class NovaRequest:
             self.params.update(path_kwargs)
         self.form = dict(flask_req.form)
         self.headers = dict(flask_req.headers)
+        self.cookies = dict(flask_req.cookies)
         if flask_req.is_json:
             self.body = flask_req.get_json(silent=True) or {}
         else:
@@ -29,6 +37,16 @@ class NovaResponse:
         self.body = body
         self.status = status
         self.headers = headers or {}
+        self._cookies_to_set = []
+        self._cookies_to_clear = []
+
+    def set_cookie(self, name: str, value: str):
+        self._cookies_to_set.append((name, value))
+        return self
+
+    def clear_cookie(self, name: str):
+        self._cookies_to_clear.append(name)
+        return self
 
 class NovaWebApp:
     def __init__(self, vm):
@@ -39,7 +57,12 @@ class NovaWebApp:
     def _dispatch(self, handler, **kwargs):
         nova_req = NovaRequest(request, kwargs)
         result = self._vm.call_nova_function(handler, [nova_req])
-        return Response(result.body, status=result.status, headers=result.headers)
+        flask_response = Response(result.body, status=result.status, headers=result.headers)
+        for name, value in getattr(result, "_cookies_to_set", []):
+            flask_response.set_cookie(name, value, httponly=True, samesite="Lax")
+        for name in getattr(result, "_cookies_to_clear", []):
+            flask_response.delete_cookie(name)
+        return flask_response
 
     def _register_route(self, method, path, handler):
         self._routes[(method, path)] = handler

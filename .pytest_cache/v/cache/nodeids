@@ -1,4 +1,13 @@
 [
+  "tests/test_auth.py::test_cookies_set_on_response",
+  "tests/test_auth.py::test_duplicate_username_rejected",
+  "tests/test_auth.py::test_login_fails_wrong_password",
+  "tests/test_auth.py::test_login_succeeds",
+  "tests/test_auth.py::test_password_hashing",
+  "tests/test_auth.py::test_registration_succeeds",
+  "tests/test_auth.py::test_session_created_after_login",
+  "tests/test_auth.py::test_short_password_rejected",
+  "tests/test_auth.py::test_web_redirect_returns_302",
   "tests/test_classes.py::test_attribute_access",
   "tests/test_classes.py::test_attribute_mutation",
   "tests/test_classes.py::test_basic_instantiation",

@@ -1,0 +1,42 @@
+import web
+import auth
+
+let app = web.App()
+
+def register_page(req):
+    return app.html(auth.register_form())
+
+def register_submit(req):
+    let result = auth.register(req.form["username"], req.form["password"])
+    if result["ok"]:
+        return web.redirect("/login")
+    return app.html("Error: " + result["error"])
+
+def login_page(req):
+    return app.html(auth.login_form())
+
+def login_submit(req):
+    let result = auth.login(req.form["username"], req.form["password"])
+    if result["ok"]:
+        let res = web.redirect("/dashboard")
+        return auth.set_session(res, result["user_id"])
+    return app.html("Invalid credentials")
+
+def dashboard(req):
+    if not auth.logged_in(req):
+        return web.redirect("/login")
+    let user = auth.current_user(req)
+    return app.html("Welcome " + user["username"])
+
+def logout(req):
+    let res = web.redirect("/login")
+    return auth.clear_session(res)
+
+app.get("/register", register_page)
+app.post("/register", register_submit)
+app.get("/login", login_page)
+app.post("/login", login_submit)
+app.get("/dashboard", dashboard)
+app.get("/logout", logout)
+
+app.run(8080)
